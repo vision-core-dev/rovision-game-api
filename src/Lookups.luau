@@ -108,7 +108,7 @@ local function recheckChanged()
 		end
 	end
 	if count > 0 then
-		Log.Debug(`Re-checking {count} answer(s) for players in this server after a change.`)
+		Log.Debug(`Re-checking {count} answer(s) for players in this server after a change.`, "live")
 		flushNow() -- one request per endpoint, together with any other checks waiting
 	end
 end
@@ -146,7 +146,7 @@ function Lookups.new<T>(config: Config<T>): Lookup<T>
 				Log.WarnThrottled(
 					`{config.Name}-failed`,
 					300,
-					`{config.Name} failed ({response.Error}). {config.FailureNote}`
+					`{config.Name} не вдалася ({response.Error}). {config.FailureNote}`
 				)
 			end
 			return nil
@@ -154,7 +154,11 @@ function Lookups.new<T>(config: Config<T>): Lookup<T>
 		local data = response.Data
 		local map = if type(data) == "table" then data[config.Field] else nil
 		if type(map) ~= "table" then
-			Log.WarnThrottled(`{config.Name}-response`, 300, `{config.Name}: unexpected response. {config.FailureNote}`)
+			Log.WarnThrottled(
+				`{config.Name}-response`,
+				300,
+				`{config.Name}: неочікувана відповідь API. {config.FailureNote}`
+			)
 			return nil
 		end
 		local result: { [number]: T } = {}
@@ -190,7 +194,7 @@ function Lookups.new<T>(config: Config<T>): Lookup<T>
 		end
 		local fetched, result = pcall(fetch, userIds)
 		if not fetched then
-			Log.Warn(`{config.Name} error: {result}`)
+			Log.Warn(`{config.Name}: внутрішня помилка: {result}`)
 		end
 		-- Every waiting thread is resumed (or handed to a newer request) below, whatever happened above.
 		local values = if fetched then result else nil

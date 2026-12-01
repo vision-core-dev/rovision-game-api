@@ -148,7 +148,9 @@ local function kickMessageFor(ban: Ban): string
 			Log.WarnThrottled(
 				"kick-message",
 				60,
-				`KickMessage function failed or returned a non-string ({tostring(message)}); using the default message.`
+				"Функція KickMessage видала помилку або "
+					.. `повернула не рядок ({tostring(message)}); `
+					.. "показано стандартне повідомлення."
 			)
 		end
 	end
@@ -163,7 +165,7 @@ local function handle(player: Player, ban: Ban)
 		return
 	end
 	handled[player.UserId] = ban.Id
-	Log.Debug(`{player.Name} ({player.UserId}) has an active {ban.Scope} ban {ban.Id}`)
+	Log.Debug(`{player.Name} ({player.UserId}) has an active {ban.Scope} ban {ban.Id}`, "player")
 	Bans.PlayerBanned:Fire(player, ban)
 	if settings and settings.Enforce then
 		player:Kick(kickMessageFor(ban))
@@ -181,11 +183,11 @@ local function onAnswer(player: Player, ok: boolean, raw: Ban?, reason: Lookups.
 end
 
 local config: Lookups.Config<Ban> = {
-	Name = "Ban check",
+	Name = "Перевірка банів",
 	Path = CHECK_PATH,
 	Field = "bans",
 	Parse = parseBan,
-	FailureNote = "Players are let in until the API responds again.",
+	FailureNote = "Доти гра пускає всіх гравців.",
 	OnAnswer = onAnswer,
 }
 local lookup: Lookups.Lookup<Ban> = Lookups.new(config)
@@ -243,7 +245,7 @@ function Bans.Ban(userId: number, options: any): (boolean, Ban | string)
 	if not response.Ok then
 		local message = response.Error or "request failed"
 		if not response.Warned then
-			Log.Warn(`Ban of {userId} failed: {message}`)
+			Log.Warn(`Ban: не вдалося забанити {userId}: {message}`)
 		end
 		return false, message
 	end
@@ -251,7 +253,7 @@ function Bans.Ban(userId: number, options: any): (boolean, Ban | string)
 	if not ban then
 		return false, "unexpected response from the API"
 	end
-	Log.Debug(`Banned {userId} in this game: {ban.Id}`)
+	Log.Debug(`Banned {userId} in this game: {ban.Id}`, "ok")
 
 	-- A longer ban from another scope may also apply, but this one is active, so it is a valid answer.
 	lookup.Set(userId, ban)
@@ -269,7 +271,7 @@ function Bans.Unban(userId: number): (boolean, number | string)
 	if not response.Ok then
 		local message = response.Error or "request failed"
 		if not response.Warned then
-			Log.Warn(`Unban of {userId} failed: {message}`)
+			Log.Warn(`Unban: не вдалося зняти бан з {userId}: {message}`)
 		end
 		return false, message
 	end
@@ -281,7 +283,7 @@ function Bans.Unban(userId: number): (boolean, number | string)
 	if type(data) == "table" and type(data.lifted) == "number" then
 		lifted = data.lifted
 	end
-	Log.Debug(`Unbanned {userId} in this game: {lifted} ban(s) lifted`)
+	Log.Debug(`Unbanned {userId} in this game: {lifted} ban(s) lifted`, "ok")
 	return true, lifted
 end
 

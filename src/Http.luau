@@ -210,7 +210,9 @@ function Http.Request(method: Method, path: string, body: any?, options: Request
 	if body ~= nil then
 		local ok, result = pcall(HttpService.JSONEncode, HttpService, body)
 		if not ok then
-			Log.Warn(`{method} {path}: the request body can't be converted to JSON: {result}`)
+			Log.Warn(
+				`{method} {path}: тіло запиту не вдалося перетворити на JSON: {result}`
+			)
 			return failure(0, "encode_error", tostring(result), nil, true)
 		end
 		encoded = result
@@ -249,7 +251,7 @@ function Http.Request(method: Method, path: string, body: any?, options: Request
 		end
 
 		if Log.IsDebug() then
-			Log.Debug(`-> {method} {path}{if encoded then " " .. preview(encoded) else ""}`)
+			Log.Debug(`-> {method} {path}{if encoded then " " .. preview(encoded) else ""}`, "request")
 		end
 		local startedAt = os.clock()
 		local ok, result = requestWithTimeout(request, timeout)
@@ -268,16 +270,18 @@ function Http.Request(method: Method, path: string, body: any?, options: Request
 					suspend(HTTP_DISABLED_SUSPEND, "http_disabled")
 					Log.WarnOnce(
 						"http-disabled",
-						"HTTP requests are disabled. Turn on Game Settings → Security → Allow HTTP Requests. "
-							.. "Until then ban checks are skipped and players are let in."
+						"HTTP-запити вимкнено. Увімкніть Game Settings → "
+							.. "Security → Allow HTTP Requests. Доти бани не "
+							.. "перевіряються й гра пускає всіх гравців."
 					)
 					return failure(0, "http_disabled", message, nil, true)
 				elseif string.find(lower, "secret", 1, true) then
 					suspend(AUTH_SUSPEND, "secret_error")
 					Log.WarnOnce(
 						"secret-error",
-						`The API key secret can't be used for {baseUrl} ({message}). `
-							.. "Check that the secret's domain is api.rovision.gg (or the host of BaseUrl)."
+						"Секрет з API-ключем не можна використати "
+							.. `для {baseUrl} ({message}). Перевірте, що домен `
+							.. "секрету - api.rovision.gg (або хост BaseUrl)."
 					)
 					return failure(0, "secret_error", message, nil, true)
 				elseif string.find(lower, "exceeded", 1, true) then
@@ -286,18 +290,24 @@ function Http.Request(method: Method, path: string, body: any?, options: Request
 					Log.WarnThrottled(
 						"roblox-limit",
 						60,
-						"The server reached Roblox's HttpService request limit; RoVision requests are delayed."
+						"Сервер вичерпав ліміт запитів HttpService "
+							.. "від Roblox; запити RoVision відкладено."
 					)
 				end
 				last = failure(0, "network_error", message)
 			end
-			Log.Debug(`x {method} {path} after {elapsed} ms: {last.Error}`)
+			Log.Debug(`x {method} {path} after {elapsed} ms: {last.Error}`, "fail")
 		else
 			local response = result :: HttpResponse
 			local status = response.StatusCode
 			local data = decode(response.Body)
 			if Log.IsDebug() then
-				Log.Debug(`<- {status} {method} {path} in {elapsed} ms {preview(response.Body or "")}`)
+				local line = `<- {status} {method} {path} in {elapsed} ms {preview(response.Body or "")}`
+				if status >= 200 and status < 300 then
+					Log.Debug(line, "ok")
+				else
+					Log.Debug(line, "fail")
+				end
 			end
 			if status >= 200 and status < 300 then
 				return { Ok = true, StatusCode = status, Data = data }
@@ -308,24 +318,31 @@ function Http.Request(method: Method, path: string, body: any?, options: Request
 			if status == 401 then
 				suspend(AUTH_SUSPEND, "invalid_api_key")
 				Log.Warn(
-					"Invalid API key (401 invalid_api_key). Check the rovision secret or create a new key "
-						.. "in Кабінет → Мої ігри → Інтеграція. RoVision requests are paused for 10 minutes; "
-						.. "players are let in."
+					"Недійсний API-ключ (401 invalid_api_key). Перевірте секрет "
+						.. "rovision або створіть новий ключ: Кабінет → Мої ігри "
+						.. "→ гра → «Інтеграція з грою». Запити RoVision "
+						.. "призупинено на 10 хвилин, гра пускає всіх гравців."
 				)
 				last.Warned = true
 				return last
 			elseif status == 403 and code == "partner_required" then
 				suspend(AUTH_SUSPEND, "partner_required")
 				Log.Warn(
-					"The owner of this game is no longer a RoVision partner (403 partner_required). "
-						.. "RoVision requests are paused for 10 minutes; players are let in."
+					"Власник цієї гри більше не партнер RoVision "
+						.. "(403 partner_required). Запити RoVision призупинено "
+						.. "на 10 хвилин, гра пускає всіх гравців."
 				)
 				last.Warned = true
 				return last
 			elseif status == 429 then
 				retryDelay = math.clamp(retryAfter(response.Headers) or backoff(attempt), 1, RETRY_AFTER_MAX)
 				pause(retryDelay :: number)
-				Log.WarnThrottled("rate-limited", 60, "RoVision API rate limit reached (429); requests are delayed.")
+				Log.WarnThrottled(
+					"rate-limited",
+					60,
+					"Досягнуто ліміту запитів до "
+						.. "RoVision API (429); запити відкладено."
+				)
 			elseif status < 500 then
 				-- Any other 4xx: the request itself is wrong, a retry won't help.
 				return last
@@ -339,7 +356,7 @@ function Http.Request(method: Method, path: string, body: any?, options: Request
 		if deadline and os.clock() + delay >= deadline then
 			return last
 		end
-		Log.Debug(`Retrying {method} {path} in {string.format("%.1f", delay)} s ({attempt + 1}/{maxAttempts})`)
+		Log.Debug(`Retrying {method} {path} in {string.format("%.1f", delay)} s ({attempt + 1}/{maxAttempts})`, "retry")
 		task.wait(delay)
 	end
 end

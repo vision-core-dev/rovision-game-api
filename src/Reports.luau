@@ -41,12 +41,21 @@ local function snapshotDetection(detection: any): any
 		return nil
 	end
 	if type(detection) ~= "table" then
-		Log.WarnThrottled("report-detection", 60, "Report: Detection must be a table; it was left out.")
+		Log.WarnThrottled(
+			"report-detection",
+			60,
+			"Report: Detection має бути таблицею; її не надіслано."
+		)
 		return nil
 	end
 	local ok, json = pcall(HttpService.JSONEncode, HttpService, detection)
 	if not ok then
-		Log.WarnThrottled("report-detection", 60, `Report: Detection can't be converted to JSON ({json}); left out.`)
+		Log.WarnThrottled(
+			"report-detection",
+			60,
+			"Report: Detection не вдалося перетворити "
+				.. `на JSON ({json}); її не надіслано.`
+		)
 		return nil
 	end
 	if json == "[]" or json == "{}" then
@@ -56,14 +65,20 @@ local function snapshotDetection(detection: any): any
 		Log.WarnThrottled(
 			"report-detection-size",
 			60,
-			`Report: Detection is {#json} bytes as JSON (limit 8 KB); only a "truncated" note was sent.`
+			`Report: Detection займає {#json} байтів у JSON (ліміт `
+				.. '8 КБ); надіслано лише позначку "truncated".'
 		)
 		return { truncated = true, originalBytes = #json }
 	end
 	-- A decoded copy, so later changes to the caller's table don't leak into the queued report.
 	local decoded, copy = pcall(HttpService.JSONDecode, HttpService, json)
 	if not decoded then
-		Log.WarnThrottled("report-detection", 60, "Report: Detection isn't valid JSON (NaN or infinity?); left out.")
+		Log.WarnThrottled(
+			"report-detection",
+			60,
+			"Report: Detection - некоректний JSON (NaN чи "
+				.. "нескінченність?); її не надіслано."
+		)
 		return nil
 	end
 	-- The API expects a JSON object; wrap arrays.
@@ -85,9 +100,13 @@ local function send(item: Item): boolean
 	local response = Http.Request("POST", REPORTS_PATH, body, { Deadline = closeDeadline })
 	if response.Ok then
 		local id = if type(response.Data) == "table" then response.Data.id else nil
-		Log.Debug(`Report about {item.UserId} ({item.Category}) received: {tostring(id)}`)
+		Log.Debug(`Report about {item.UserId} ({item.Category}) received: {tostring(id)}`, "ok")
 	elseif not response.Warned then
-		Log.WarnThrottled("report-failed", 60, `Could not send a report about {item.UserId}: {response.Error}`)
+		Log.WarnThrottled(
+			"report-failed",
+			60,
+			`Не вдалося надіслати скаргу на {item.UserId}: {response.Error}`
+		)
 	end
 	return response.Ok
 end
@@ -98,7 +117,9 @@ local function sendTracked(item: Item)
 	local ok, result = pcall(send, item)
 	inFlight -= 1
 	if not ok then
-		Log.Warn(`Report about {item.UserId} failed: {tostring(result)}`)
+		Log.Warn(
+			`Помилка під час надсилання скарги на {item.UserId}: {tostring(result)}`
+		)
 	end
 end
 
@@ -133,25 +154,31 @@ end
 -- Never yields. Returns true if the report was queued.
 function Reports.Enqueue(userId: number, report: any): boolean
 	if type(report) ~= "table" then
-		Log.Warn("Report: expected a table { Category = string, Description = string, Detection = table? }.")
+		Log.Warn(
+			"Report: очікується таблиця "
+				.. "{ Category = string, Description = string, Detection = table? }."
+		)
 		return false
 	end
 	local category = report.Category
 	if type(category) ~= "string" or not Types.ReportCategories[category] then
-		Log.Warn(`Report: Category must be "exploiting", "scamming" or "botting", got {tostring(category)}.`)
+		Log.Warn(
+			'Report: Category має бути "exploiting", "scamming" '
+				.. `або "botting", а отримано {tostring(category)}.`
+		)
 		return false
 	end
 	if type(report.Description) ~= "string" then
-		Log.Warn("Report: Description must be a string.")
+		Log.Warn("Report: Description має бути рядком.")
 		return false
 	end
 	local description = Util.Trim(report.Description)
 	local length = Util.Utf16Length(description)
 	if length == nil then
-		Log.Warn("Report: Description isn't valid UTF-8 text.")
+		Log.Warn("Report: Description - некоректний текст UTF-8.")
 		return false
 	elseif length == 0 then
-		Log.Warn("Report: Description is empty.")
+		Log.Warn("Report: Description порожній.")
 		return false
 	elseif length > MAX_DESCRIPTION then
 		description = Util.TruncateUtf16(description, MAX_DESCRIPTION)
@@ -168,7 +195,11 @@ function Reports.Enqueue(userId: number, report: any): boolean
 		return true
 	end
 	if #queue >= MAX_QUEUE then
-		Log.WarnThrottled("report-queue-full", 60, `Report queue is full ({MAX_QUEUE}); new reports are dropped.`)
+		Log.WarnThrottled(
+			"report-queue-full",
+			60,
+			`Черга скарг заповнена ({MAX_QUEUE}); нові скарги відкидаються.`
+		)
 		return false
 	end
 
@@ -210,7 +241,7 @@ function Reports.Flush(timeout: number)
 		task.wait(0.1)
 	end
 	if inFlight > 0 or #queue > 0 then
-		Log.Warn(`{inFlight + #queue} report(s) were not sent before the server closed.`)
+		Log.Warn(`Скарги, не надіслані до закриття сервера: {inFlight + #queue}.`)
 	end
 end
 

@@ -121,16 +121,16 @@ local function onAnswer(player: Player, ok: boolean, decisions: Decisions?, _rea
 	if #changed == 0 then
 		return
 	end
-	Log.Debug(`{player.Name} ({userId}) game pass transfers changed: {table.concat(changed, ", ")}`)
+	Log.Debug(`{player.Name} ({userId}) game pass transfers changed: {table.concat(changed, ", ")}`, "player")
 	GamePasses.GamePassesChanged:Fire(player, changed)
 end
 
 local config: Lookups.Config<Decisions> = {
-	Name = "Game pass check",
+	Name = "Перевірка геймпасів",
 	Path = CHECK_PATH,
 	Field = "passes",
 	Parse = parseDecisions,
-	FailureNote = "Until it responds, UserOwnsGamePassAsync gives Roblox's answer without RoVision transfers.",
+	FailureNote = "Доти UserOwnsGamePassAsync дає відповідь Roblox без перенесень.",
 	OnAnswer = onAnswer,
 }
 local lookup: Lookups.Lookup<Decisions> = Lookups.new(config)
@@ -152,8 +152,9 @@ function GamePasses.UserOwnsGamePassAsync(userId: number, gamePassId: number): b
 			Log.WarnThrottled(
 				"passes-unknown",
 				60,
-				`UserOwnsGamePassAsync: game pass transfers of {userId} are unknown (the RoVision API can't be `
-					.. "reached), so Roblox's answer is used."
+				"UserOwnsGamePassAsync: перенесення геймпасів "
+					.. `гравця {userId} невідомі (RoVision API `
+					.. "недоступний), тому діє відповідь Roblox."
 			)
 		elseif decisions then
 			local decision = decisionOf(decisions, gamePassId)

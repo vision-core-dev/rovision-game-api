@@ -41,6 +41,16 @@ jobs:
       - name: Upload release asset
         run: |
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "$TAG" --generate-notes
+            gh release create "$TAG" --title "$TAG" --generate-notes --latest=false
           fi
           gh release upload "$TAG" RoVision.rbxm --clobber
+
+      # «Latest» (releases/latest, the site's «Отримати модуль») is the highest vX.Y.Z, not the last one published:
+      # tags pushed together finish in any order, and an older one finishing last used to become «Latest».
+      - name: Mark the highest version as latest
+        run: |
+          tags=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')
+          latest=$(printf '%s\n' "$tags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ -n "$latest" ]; then
+            gh release edit "$latest" --latest
+          fi

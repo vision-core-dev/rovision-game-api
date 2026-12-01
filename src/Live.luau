@@ -57,7 +57,11 @@ local function parseUserId(raw: any): number?
 end
 
 local function onHandlerError(err: any)
-	Log.WarnThrottled("live-handler", 60, `Live updates: a change couldn't be handled: {err}`)
+	Log.WarnThrottled(
+		"live-handler",
+		60,
+		`Миттєві оновлення: не вдалося обробити зміну: {err}`
+	)
 end
 
 local function onMessage(message: any)
@@ -67,35 +71,35 @@ local function onMessage(message: any)
 	end
 	local data = if type(message) == "table" then message.Data else nil
 	if type(data) ~= "string" then
-		Log.Debug(`Live updates: ignored a message that isn't a JSON string ({typeof(data)}).`)
+		Log.Debug(`Live updates: ignored a message that isn't a JSON string ({typeof(data)}).`, "live")
 		return
 	end
 	local decoded, payload = pcall(HttpService.JSONDecode, HttpService, data)
 	if not decoded or type(payload) ~= "table" then
-		Log.Debug(`Live updates: ignored a message that isn't a JSON object: {preview(data)}`)
+		Log.Debug(`Live updates: ignored a message that isn't a JSON object: {preview(data)}`, "live")
 		return
 	end
 	local version = payload.v
 	if type(version) ~= "number" or version < MESSAGE_VERSION then
-		Log.Debug(`Live updates: ignored a message without a valid version: {preview(data)}`)
+		Log.Debug(`Live updates: ignored a message without a valid version: {preview(data)}`, "live")
 		return
 	elseif version > MESSAGE_VERSION then
-		Log.Debug(`Live updates: ignored a message in a newer format (v{version}).`)
+		Log.Debug(`Live updates: ignored a message in a newer format (v{version}).`, "live")
 		return
 	end
 	local kind = payload.type
 	if kind == "ping" then
-		Log.Debug("Live updates: ping from RoVision received; this server gets changes instantly.")
+		Log.Debug("Live updates: ping from RoVision received; this server gets changes instantly.", "live")
 		return
 	end
 	local callback = if type(kind) == "string" then byType[kind] else nil
 	if callback == nil then
-		Log.Debug(`Live updates: ignored a message of unknown type {preview(tostring(kind))}.`)
+		Log.Debug(`Live updates: ignored a message of unknown type {preview(tostring(kind))}.`, "live")
 		return
 	end
 	local rawIds = payload.robloxUserIds
 	if type(rawIds) ~= "table" then
-		Log.Debug(`Live updates: ignored a {kind} message without robloxUserIds: {preview(data)}`)
+		Log.Debug(`Live updates: ignored a {kind} message without robloxUserIds: {preview(data)}`, "live")
 		return
 	end
 	local userIds: { number } = {}
@@ -106,17 +110,17 @@ local function onMessage(message: any)
 		end
 	end
 	if #userIds == 0 then
-		Log.Debug(`Live updates: ignored a {kind} message without valid ids: {preview(data)}`)
+		Log.Debug(`Live updates: ignored a {kind} message without valid ids: {preview(data)}`, "live")
 		return
 	end
-	Log.Debug(`Live updates: {kind} for {#userIds} user(s).`)
+	Log.Debug(`Live updates: {kind} for {#userIds} user(s).`, "live")
 	xpcall(callback, onHandlerError, userIds)
 end
 
 local function studioHint(): string
 	if RunService:IsStudio() then
-		return " In Studio this needs a published place and "
-			.. "Game Settings → Security → Enable Studio Access to API Services."
+		return " У Studio для цього потрібні опубліковане місце "
+			.. "й Game Settings → Security → Enable Studio Access to API Services."
 	end
 	return ""
 end
@@ -132,7 +136,7 @@ local function subscribe()
 				result:Disconnect()
 			else
 				connection = result
-				Log.Debug(`Live updates: subscribed to MessagingService topic "{TOPIC}".`)
+				Log.Debug(`Live updates: subscribed to MessagingService topic "{TOPIC}".`, "live")
 			end
 			return
 		end
@@ -140,12 +144,14 @@ local function subscribe()
 		local delay = math.min(SUBSCRIBE_RETRY_MAX, SUBSCRIBE_RETRY_BASE * 2 ^ (attempt - 1) * jitter)
 		Log.WarnOnce(
 			"live-subscribe",
-			`Live updates: can't subscribe to MessagingService ({tostring(result)}); retrying in the background. `
-				.. "Until then changes to bans, the team, whitelists and game pass transfers made on the site or in other servers "
-				.. "reach this server at the periodic re-check."
+			"Миттєві оновлення: не вдалося підписатися на "
+				.. `MessagingService ({tostring(result)}); модуль пробує знову у фоні. `
+				.. "Доти зміни банів, команди, білих списків і "
+				.. "перенесення геймпасів із сайту чи інших серверів "
+				.. "доходять сюди під час повторної перевірки."
 				.. studioHint()
 		)
-		Log.Debug(`Live updates: next subscription attempt in {math.floor(delay)} s.`)
+		Log.Debug(`Live updates: next subscription attempt in {math.floor(delay)} s.`, "retry")
 		task.wait(delay)
 	end
 end
@@ -175,13 +181,14 @@ function Live.Announce(kind: Kind, userId: number)
 	task.spawn(function()
 		local ok, err = pcall(MessagingService.PublishAsync, MessagingService, TOPIC, message)
 		if ok then
-			Log.Debug(`Live updates: told other servers about {kind} for {userId}.`)
+			Log.Debug(`Live updates: told other servers about {kind} for {userId}.`, "live")
 		else
 			Log.WarnThrottled(
 				"live-publish",
 				300,
-				`Live updates: couldn't tell other servers about {kind} for {userId} ({tostring(err)}). `
-					.. "They will see it at their periodic re-check."
+				"Миттєві оновлення: не вдалося повідомити "
+					.. `інші сервери про {kind} для {userId} ({tostring(err)}). Вони `
+					.. "побачать зміну під час повторної перевірки."
 			)
 		end
 	end)

@@ -126,8 +126,9 @@ local function scheduleRetry(player: Player, current: Gate)
 		Log.WarnThrottled(
 			"gate-unknown",
 			60,
-			`RequireAllowed: can't tell whether {player.Name} ({player.UserId}) is on "{current.Key}" `
-				.. "(the RoVision API can't be reached), so they stay. The periodic re-check will try again."
+			`RequireAllowed: не вдалося перевірити, чи є {player.Name} ({player.UserId}) `
+				.. `у списку "{current.Key}" (RoVision API недоступний), тому гравець `
+				.. "лишається в грі. Повторна перевірка спробує ще раз."
 		)
 		return
 	end
@@ -151,7 +152,10 @@ local function runGate(player: Player)
 				break
 			elseif verdict == false then
 				gateStates[player] = nil
-				Log.Debug(`{player.Name} ({player.UserId}) is not on "{current.Key}"; kicked (RequireAllowed).`)
+				Log.Debug(
+					`{player.Name} ({player.UserId}) is not on "{current.Key}"; kicked (RequireAllowed).`,
+					"player"
+				)
 				player:Kick(current.KickMessage)
 				return
 			elseif verdict == nil then
@@ -187,7 +191,7 @@ local function onAnswer(player: Player, ok: boolean, lists: { string }?, _reason
 		local previous = known[userId]
 		known[userId] = current
 		if previous and not sameLists(previous, current) then
-			Log.Debug(`{player.Name} ({userId}) lists: {table.concat(current, ", ")}`)
+			Log.Debug(`{player.Name} ({userId}) lists: {table.concat(current, ", ")}`, "player")
 			Allowlists.ListsChanged:Fire(player, table.clone(current))
 		end
 	end
@@ -202,11 +206,11 @@ local function onAnswer(player: Player, ok: boolean, lists: { string }?, _reason
 end
 
 local config: Lookups.Config<{ string }> = {
-	Name = "Whitelist check",
+	Name = "Перевірка білих списків",
 	Path = CHECK_PATH,
 	Field = "allowed",
 	Parse = parseLists,
-	FailureNote = "Until it responds, IsAllowed returns false and RequireAllowed lets players stay.",
+	FailureNote = "Доти IsAllowed повертає false, а RequireAllowed лишає гравців.",
 	OnAnswer = onAnswer,
 }
 lookup = Lookups.new(config)
@@ -218,7 +222,8 @@ function Allowlists.IsAllowed(userId: number, key: string): (boolean, boolean)
 		Log.WarnThrottled(
 			"lists-unknown",
 			60,
-			`IsAllowed: the lists of {userId} are unknown (the RoVision API can't be reached), so the answer is false.`
+			`IsAllowed: списки гравця {userId} невідомі (RoVision `
+				.. "API недоступний), тому відповідь - false."
 		)
 		return false, false
 	end
@@ -298,7 +303,7 @@ function Allowlists.Allow(userId: number, key: string, options: any): (boolean, 
 	if not response.Ok then
 		local message = response.Error or "request failed"
 		if not response.Warned then
-			Log.Warn(`Allow of {userId} on "{key}" failed: {message}`)
+			Log.Warn(`Allow: не вдалося додати {userId} до списку "{key}": {message}`)
 		end
 		return false, message
 	end
@@ -306,7 +311,7 @@ function Allowlists.Allow(userId: number, key: string, options: any): (boolean, 
 	if not entry then
 		return false, "unexpected response from the API"
 	end
-	Log.Debug(`{userId} is on "{key}": {entry.Id}`)
+	Log.Debug(`{userId} is on "{key}": {entry.Id}`, "ok")
 	lookup.Changed({ userId })
 	return true, entry
 end
@@ -323,7 +328,7 @@ function Allowlists.Disallow(userId: number, key: string): (boolean, number | st
 	if not response.Ok then
 		local message = response.Error or "request failed"
 		if not response.Warned then
-			Log.Warn(`Disallow of {userId} on "{key}" failed: {message}`)
+			Log.Warn(`Disallow: не вдалося прибрати {userId} зі списку "{key}": {message}`)
 		end
 		return false, message
 	end
@@ -334,7 +339,7 @@ function Allowlists.Disallow(userId: number, key: string): (boolean, number | st
 	if type(data) == "table" and type(data.removed) == "number" then
 		removed = data.removed
 	end
-	Log.Debug(`Removed {userId} from "{key}": {removed} entries`)
+	Log.Debug(`Removed {userId} from "{key}": {removed} entries`, "ok")
 	return true, removed
 end
 

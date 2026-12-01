@@ -51,7 +51,7 @@ local function onAnswer(player: Player, ok: boolean, role: string?, _reason: Loo
 		return -- the first answer for this player, or nothing changed
 	end
 	local old = if previous ~= "" then previous else nil
-	Log.Debug(`{player.Name} ({userId}) role: {old or "none"} -> {role or "none"}`)
+	Log.Debug(`{player.Name} ({userId}) role: {old or "none"} -> {role or "none"}`, "player")
 	Team.RoleChanged:Fire(player, role :: Role?, old :: Role?)
 	local hook = roleChangedHook
 	if hook then
@@ -60,11 +60,11 @@ local function onAnswer(player: Player, ok: boolean, role: string?, _reason: Loo
 end
 
 local config: Lookups.Config<string> = {
-	Name = "Role check",
+	Name = "Перевірка ролей",
 	Path = CHECK_PATH,
 	Field = "members",
 	Parse = parseRole,
-	FailureNote = "Until it responds, IsModerator and IsAdmin return false.",
+	FailureNote = "Доти IsModerator та IsAdmin повертають false.",
 	OnAnswer = onAnswer,
 }
 local lookup: Lookups.Lookup<string> = Lookups.new(config)
@@ -87,7 +87,8 @@ function Team.Has(userId: number, minimum: string, method: string): boolean
 		Log.WarnThrottled(
 			"role-unknown",
 			60,
-			`{method}: the role of {userId} is unknown (the RoVision API can't be reached), so the answer is false.`
+			`{method}: роль гравця {userId} невідома (RoVision `
+				.. "API недоступний), тому відповідь - false."
 		)
 		return false
 	end

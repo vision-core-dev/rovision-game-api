@@ -4,7 +4,11 @@
 local RunService = game:GetService("RunService")
 
 if not RunService:IsServer() then
-	error("[RoVision] RoVision runs only on the server. Keep it in ServerScriptService; require it from a Script.", 0)
+	error(
+		"🔴 [RoVision] RoVision працює лише на сервері. Покладіть "
+			.. "модуль у ServerScriptService і підключайте його зі Script.",
+		0
+	)
 end
 
 local HttpService = game:GetService("HttpService")
@@ -21,6 +25,7 @@ local Lookups = require(script.Lookups)
 local Reports = require(script.Reports)
 local Team = require(script.Team)
 local Types = require(script.Types)
+local Updates = require(script.Updates)
 local Util = require(script.Util)
 
 export type Ban = Types.Ban
@@ -38,7 +43,7 @@ export type RequireAllowedOptions = Types.RequireAllowedOptions
 export type Connection = Types.Connection
 export type Signal<T...> = Types.Signal<T...>
 
-local VERSION = "1.1.0"
+local VERSION = "1.0.0"
 local DEFAULT_BASE_URL = "https://api.rovision.gg"
 local SECRET_NAME = "rovision"
 local DEFAULT_RECHECK_INTERVAL = 300
@@ -78,7 +83,7 @@ RoVision.GamePassesChanged = GamePasses.GamePassesChanged
 local initialized = false
 
 local function invalidArgument(method: string, name: string, expected: string, value: any): never
-	error(`[RoVision] {method}: {name} must be {expected}, got {typeof(value)}.`, 0)
+	error(`🔴 [RoVision] {method}: {name} має бути {expected}, а отримано {typeof(value)}.`, 0)
 end
 
 local function invalidOption(name: string, expected: string, value: any): never
@@ -88,7 +93,7 @@ end
 local function warnUnknown(method: string, options: { [any]: any }, known: { [string]: boolean }, prefix: string)
 	for key in options do
 		if not known[key] then
-			Log.Warn(`{method}: unknown option {prefix}{tostring(key)} is ignored.`)
+			Log.Warn(`{method}: невідомий параметр {prefix}{tostring(key)} ігнорується.`)
 		end
 	end
 end
@@ -101,10 +106,11 @@ local function resolveAuthorization(apiKey: any): (string | Secret)?
 			return secret:AddPrefix("Bearer ")
 		end
 		Log.Warn(
-			`No API key: the secret "{SECRET_NAME}" can't be read ({secret}). Add it in Creator Dashboard → `
-				.. "your experience → Secrets (Studio uses its own local secrets), or pass ApiKey to Init. "
-				.. "Until then ban checks are off and players are let in; "
-				.. "IsModerator, IsAdmin and IsAllowed return false."
+			`Немає API-ключа: секрет "{SECRET_NAME}" не вдалося прочитати `
+				.. `({secret}). Додайте його в Creator Dashboard → ваша гра → Secrets (у `
+				.. "Studio секрети задаються окремо) або передайте ApiKey в "
+				.. "Init. Доти бани не перевіряються й гра пускає всіх "
+				.. "гравців; IsModerator, IsAdmin та IsAllowed повертають false."
 		)
 		return nil
 	end
@@ -115,23 +121,25 @@ local function resolveAuthorization(apiKey: any): (string | Secret)?
 		local key = Util.Trim(apiKey)
 		if key == "" then
 			Log.Warn(
-				"ApiKey is an empty string. Until a key is set ban checks are off and players are let in; "
-					.. "IsModerator, IsAdmin and IsAllowed return false."
+				"ApiKey - порожній рядок. Поки ключа немає, бани "
+					.. "не перевіряються й гра пускає всіх "
+					.. "гравців; IsModerator, IsAdmin та IsAllowed повертають false."
 			)
 			return nil
 		end
 		if string.sub(key, 1, 3) ~= "rv_" then
-			Log.Warn("ApiKey doesn't look like a RoVision key (rv_live_…).")
+			Log.Warn("ApiKey не схожий на ключ RoVision (rv_live_…).")
 		end
 		if not RunService:IsStudio() then
 			Log.Warn(
-				"ApiKey is a plain string in a live server: anyone with a copy of the place can read it. "
-					.. `Store it in Secrets and pass HttpService:GetSecret("{SECRET_NAME}").`
+				"ApiKey передано звичайним рядком на живому сервері: "
+					.. "його прочитає кожен, у кого є копія місця. Збережіть "
+					.. `ключ у Secrets і передавайте HttpService:GetSecret("{SECRET_NAME}").`
 			)
 		end
 		return "Bearer " .. key
 	end
-	return invalidOption("ApiKey", "a Secret or a string", apiKey)
+	return invalidOption("ApiKey", "Secret або рядком", apiKey)
 end
 
 --[[
@@ -140,12 +148,12 @@ end
 ]]
 function RoVision:Init(options: InitOptions?)
 	if initialized then
-		Log.Warn("Init was already called; this call is ignored.")
+		Log.Warn("Init уже викликано; цей виклик ігнорується.")
 		return
 	end
 	local raw: any = if options == nil then {} else options
 	if type(raw) ~= "table" then
-		invalidOption("options", "a table", raw)
+		invalidOption("options", "таблицею", raw)
 	end
 	warnUnknown("Init", raw, KNOWN_OPTIONS, "")
 
@@ -153,21 +161,21 @@ function RoVision:Init(options: InitOptions?)
 	if baseUrl == nil then
 		baseUrl = DEFAULT_BASE_URL
 	elseif type(baseUrl) ~= "string" or not string.match(baseUrl, "^https?://") then
-		invalidOption("BaseUrl", "a URL string starting with https://", baseUrl)
+		invalidOption("BaseUrl", "URL-рядком, що починається з https://", baseUrl)
 	end
 
 	local debugMode = raw.Debug
 	if debugMode == nil then
 		debugMode = false
 	elseif type(debugMode) ~= "boolean" then
-		invalidOption("Debug", "a boolean", debugMode)
+		invalidOption("Debug", "true або false", debugMode)
 	end
 
 	local bansOptions = raw.Bans
 	if bansOptions == nil then
 		bansOptions = {}
 	elseif type(bansOptions) ~= "table" then
-		invalidOption("Bans", "a table", bansOptions)
+		invalidOption("Bans", "таблицею", bansOptions)
 	end
 	warnUnknown("Init", bansOptions, KNOWN_BANS_OPTIONS, "Bans.")
 
@@ -175,21 +183,21 @@ function RoVision:Init(options: InitOptions?)
 	if enforce == nil then
 		enforce = true
 	elseif type(enforce) ~= "boolean" then
-		invalidOption("Bans.Enforce", "a boolean", enforce)
+		invalidOption("Bans.Enforce", "true або false", enforce)
 	end
 
 	local kickMessage = bansOptions.KickMessage
 	if kickMessage ~= nil and type(kickMessage) ~= "string" and type(kickMessage) ~= "function" then
-		invalidOption("Bans.KickMessage", "a string or a function(ban): string", kickMessage)
+		invalidOption("Bans.KickMessage", "рядком або функцією function(ban): string", kickMessage)
 	end
 
 	local recheckInterval = bansOptions.RecheckInterval
 	if recheckInterval == nil then
 		recheckInterval = DEFAULT_RECHECK_INTERVAL
 	elseif type(recheckInterval) ~= "number" or recheckInterval ~= recheckInterval or recheckInterval == math.huge then
-		invalidOption("Bans.RecheckInterval", "a number of seconds", recheckInterval)
+		invalidOption("Bans.RecheckInterval", "числом секунд", recheckInterval)
 	elseif recheckInterval < MIN_RECHECK_INTERVAL then
-		Log.Warn(`Bans.RecheckInterval is raised to the minimum of {MIN_RECHECK_INTERVAL} seconds.`)
+		Log.Warn(`Bans.RecheckInterval піднято до мінімуму: {MIN_RECHECK_INTERVAL} с.`)
 		recheckInterval = MIN_RECHECK_INTERVAL
 	end
 
@@ -197,7 +205,7 @@ function RoVision:Init(options: InitOptions?)
 	if live == nil then
 		live = true
 	elseif type(live) ~= "boolean" then
-		invalidOption("Bans.Live", "a boolean", live)
+		invalidOption("Bans.Live", "true або false", live)
 	end
 
 	-- Roblox delivers Open Cloud messages only to live servers, so a Studio test never hears
@@ -228,11 +236,14 @@ function RoVision:Init(options: InitOptions?)
 	end
 	if studioRecheck then
 		Log.Warn(
-			"Live updates don't work in Studio: Roblox delivers Open Cloud messages only to live servers, "
-				.. "so changes to bans, roles, whitelists and game pass transfers made on the site reach this test "
-				.. "only on re-checks "
-				.. `(every {STUDIO_RECHECK_INTERVAL} s in Studio). To test instant kicks, publish the place and join a live server `
-				.. "(its BaseUrl must be reachable from Roblox, not localhost)."
+			"Миттєві оновлення не працюють у Studio: Roblox "
+				.. "доставляє повідомлення Open Cloud лише на живі "
+				.. "сервери, тож зміни банів, ролей, білих списків і "
+				.. "перенесення геймпасів із сайту доходять до цього "
+				.. "тесту лише під час повторних перевірок (у Studio - "
+				.. `кожні {STUDIO_RECHECK_INTERVAL} с). Щоб перевірити миттєвий `
+				.. "кік, опублікуйте місце й зайдіть на живий сервер "
+				.. "(його BaseUrl має бути доступний з Roblox, а не localhost)."
 		)
 	end
 	game:BindToClose(function()
@@ -240,8 +251,13 @@ function RoVision:Init(options: InitOptions?)
 		Reports.Flush(CLOSE_TIMEOUT)
 	end)
 	Log.Debug(
-		`v{VERSION} started: {baseUrl}, Enforce = {enforce}, RecheckInterval = {recheckInterval} s, Live = {live}`
+		`v{VERSION} started: {baseUrl}, Enforce = {enforce}, RecheckInterval = {recheckInterval} s, Live = {live}`,
+		"ok"
 	)
+	-- Once per server: a warning in Output when a newer module release is out.
+	if authorization ~= nil then
+		Updates.Check(VERSION)
+	end
 end
 
 --[[
@@ -251,12 +267,12 @@ end
 ]]
 function RoVision:CheckBan(target: Player | number): (Ban?, boolean)
 	if not initialized then
-		Log.Warn("CheckBan: call RoVision:Init first.")
+		Log.Warn("CheckBan: спершу викличте RoVision:Init.")
 		return nil, false
 	end
 	local userId = Util.UserIdOf(target)
 	if not userId then
-		Log.Warn(`CheckBan: expected a Player or a UserId, got {typeof(target)}.`)
+		Log.Warn(`CheckBan: очікується Player або UserId, а отримано {typeof(target)}.`)
 		return nil, false
 	end
 	local ok, ban = Bans.Check(userId)
@@ -271,7 +287,7 @@ end
 ]]
 function RoVision:Ban(target: Player | number, options: BanOptions): (boolean, Ban | string)
 	if not initialized then
-		Log.Warn("Ban: call RoVision:Init first.")
+		Log.Warn("Ban: спершу викличте RoVision:Init.")
 		return false, "RoVision:Init was not called"
 	end
 	local userId = Util.UserIdOf(target)
@@ -292,7 +308,7 @@ end
 ]]
 function RoVision:Unban(target: Player | number): (boolean, number | string)
 	if not initialized then
-		Log.Warn("Unban: call RoVision:Init first.")
+		Log.Warn("Unban: спершу викличте RoVision:Init.")
 		return false, "RoVision:Init was not called"
 	end
 	local userId = Util.UserIdOf(target)
@@ -313,12 +329,12 @@ end
 ]]
 function RoVision:Report(target: Player | number, report: ReportOptions): boolean
 	if not initialized then
-		Log.Warn("Report: call RoVision:Init first.")
+		Log.Warn("Report: спершу викличте RoVision:Init.")
 		return false
 	end
 	local userId = Util.UserIdOf(target)
 	if not userId then
-		Log.Warn(`Report: expected a Player or a UserId, got {typeof(target)}.`)
+		Log.Warn(`Report: очікується Player або UserId, а отримано {typeof(target)}.`)
 		return false
 	end
 	if userId <= 0 then
@@ -338,12 +354,12 @@ end
 ]]
 function RoVision:GetRole(target: Player | number): (Role?, boolean)
 	if not initialized then
-		Log.Warn("GetRole: call RoVision:Init first.")
+		Log.Warn("GetRole: спершу викличте RoVision:Init.")
 		return nil, false
 	end
 	local userId = Util.UserIdOf(target)
 	if not userId then
-		Log.Warn(`GetRole: expected a Player or a UserId, got {typeof(target)}.`)
+		Log.Warn(`GetRole: очікується Player або UserId, а отримано {typeof(target)}.`)
 		return nil, false
 	end
 	local ok, role = Team.GetRole(userId)
@@ -352,12 +368,12 @@ end
 
 local function hasRole(method: string, target: any, minimum: string): boolean
 	if not initialized then
-		Log.Warn(`{method}: call RoVision:Init first.`)
+		Log.Warn(`{method}: спершу викличте RoVision:Init.`)
 		return false
 	end
 	local userId = Util.UserIdOf(target)
 	if not userId then
-		Log.Warn(`{method}: expected a Player or a UserId, got {typeof(target)}.`)
+		Log.Warn(`{method}: очікується Player або UserId, а отримано {typeof(target)}.`)
 		return false
 	end
 	return Team.Has(userId, minimum, method)
@@ -388,8 +404,8 @@ local function listKey(method: string, key: any): string?
 	if not normalized then
 		Log.WarnOnce(
 			`bad-key:{tostring(key)}`,
-			`{method}: "{tostring(key)}" isn't a list key `
-				.. '(2-32 of a-z, 0-9, - and _; "rovision:<key>" for RoVision lists).'
+			`{method}: "{tostring(key)}" - не ключ списку (2-32 символи `
+				.. 'a-z, 0-9, - і _; "rovision:<ключ>" для списків RoVision).'
 		)
 	end
 	return normalized
@@ -402,12 +418,12 @@ end
 ]]
 function RoVision:IsAllowed(target: Player | number, key: string): (boolean, boolean)
 	if not initialized then
-		Log.Warn("IsAllowed: call RoVision:Init first.")
+		Log.Warn("IsAllowed: спершу викличте RoVision:Init.")
 		return false, false
 	end
 	local userId = Util.UserIdOf(target)
 	if not userId then
-		Log.Warn(`IsAllowed: expected a Player or a UserId, got {typeof(target)}.`)
+		Log.Warn(`IsAllowed: очікується Player або UserId, а отримано {typeof(target)}.`)
 		return false, false
 	end
 	local list = listKey("IsAllowed", key)
@@ -423,12 +439,12 @@ end
 ]]
 function RoVision:GetLists(target: Player | number): ({ string }, boolean)
 	if not initialized then
-		Log.Warn("GetLists: call RoVision:Init first.")
+		Log.Warn("GetLists: спершу викличте RoVision:Init.")
 		return {}, false
 	end
 	local userId = Util.UserIdOf(target)
 	if not userId then
-		Log.Warn(`GetLists: expected a Player or a UserId, got {typeof(target)}.`)
+		Log.Warn(`GetLists: очікується Player або UserId, а отримано {typeof(target)}.`)
 		return {}, false
 	end
 	return Allowlists.GetLists(userId)
@@ -445,7 +461,7 @@ function RoVision:Allow(
 	options: AllowOptions?
 ): (boolean, AllowlistEntry | string)
 	if not initialized then
-		Log.Warn("Allow: call RoVision:Init first.")
+		Log.Warn("Allow: спершу викличте RoVision:Init.")
 		return false, "RoVision:Init was not called"
 	end
 	local userId = Util.UserIdOf(target)
@@ -469,7 +485,7 @@ end
 ]]
 function RoVision:Disallow(target: Player | number, key: string): (boolean, number | string)
 	if not initialized then
-		Log.Warn("Disallow: call RoVision:Init first.")
+		Log.Warn("Disallow: спершу викличте RoVision:Init.")
 		return false, "RoVision:Init was not called"
 	end
 	local userId = Util.UserIdOf(target)
@@ -496,31 +512,31 @@ end
 ]]
 function RoVision:RequireAllowed(key: string, options: RequireAllowedOptions?)
 	if not initialized then
-		error("[RoVision] RequireAllowed: call RoVision:Init first.", 0)
+		error("🔴 [RoVision] RequireAllowed: спершу викличте RoVision:Init.", 0)
 	end
 	local list = Allowlists.NormalizeKey(key)
 	if not list then
 		error(
-			`[RoVision] RequireAllowed: "{tostring(key)}" isn't a list key `
-				.. '(2-32 of a-z, 0-9, - and _; "rovision:<key>" for RoVision lists).',
+			`🔴 [RoVision] RequireAllowed: "{tostring(key)}" - не ключ списку (2-32 `
+				.. 'символи a-z, 0-9, - і _; "rovision:<ключ>" для списків RoVision).',
 			0
 		)
 	end
 	local raw: any = if options == nil then {} else options
 	if type(raw) ~= "table" then
-		invalidArgument("RequireAllowed", "options", "a table", raw)
+		invalidArgument("RequireAllowed", "options", "таблицею", raw)
 	end
 	warnUnknown("RequireAllowed", raw, KNOWN_GATE_OPTIONS, "")
 
 	local kickMessage = raw.KickMessage
 	if kickMessage ~= nil and (type(kickMessage) ~= "string" or Util.Trim(kickMessage) == "") then
-		invalidArgument("RequireAllowed", "KickMessage", "a non-empty string", kickMessage)
+		invalidArgument("RequireAllowed", "KickMessage", "непорожнім рядком", kickMessage)
 	end
 	local allowTeam = raw.AllowOwnersAndTeam
 	if allowTeam == nil then
 		allowTeam = true
 	elseif type(allowTeam) ~= "boolean" then
-		invalidArgument("RequireAllowed", "AllowOwnersAndTeam", "a boolean", allowTeam)
+		invalidArgument("RequireAllowed", "AllowOwnersAndTeam", "true або false", allowTeam)
 	end
 
 	Allowlists.Require(list :: string, kickMessage, allowTeam)
@@ -540,20 +556,25 @@ end
 function RoVision:UserOwnsGamePassAsync(target: Player | number, gamePassId: number): boolean
 	local userId = Util.UserIdOf(target)
 	if not userId then
-		error(`[RoVision] UserOwnsGamePassAsync: expected a Player or a UserId, got {typeof(target)}.`, 0)
+		error(
+			"🔴 [RoVision] UserOwnsGamePassAsync: очікується "
+				.. `Player або UserId, а отримано {typeof(target)}.`,
+			0
+		)
 	end
 	local passId = GamePasses.NormalizeId(gamePassId)
 	if not passId then
 		error(
-			`[RoVision] UserOwnsGamePassAsync: gamePassId must be a positive whole number, got {tostring(gamePassId)}.`,
+			"🔴 [RoVision] UserOwnsGamePassAsync: gamePassId має бути додатним "
+				.. `цілим числом, а отримано {tostring(gamePassId)}.`,
 			0
 		)
 	end
 	if not initialized then
 		Log.WarnOnce(
 			"passes-init",
-			"UserOwnsGamePassAsync: call RoVision:Init first. Until then it gives Roblox's answer "
-				.. "without RoVision transfers."
+			"UserOwnsGamePassAsync: спершу викличте RoVision:Init. Доти "
+				.. "метод дає відповідь Roblox без перенесень RoVision."
 		)
 		return MarketplaceService:UserOwnsGamePassAsync(userId, passId)
 	end
