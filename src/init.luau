@@ -8,10 +8,12 @@ if not RunService:IsServer() then
 end
 
 local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 -- Bans first: lookups are batched in the order they are created, so ban checks go out first.
 local Bans = require(script.Bans)
 local Allowlists = require(script.Allowlists)
+local GamePasses = require(script.GamePasses)
 local Http = require(script.Http)
 local Live = require(script.Live)
 local Log = require(script.Log)
@@ -36,7 +38,7 @@ export type RequireAllowedOptions = Types.RequireAllowedOptions
 export type Connection = Types.Connection
 export type Signal<T...> = Types.Signal<T...>
 
-local VERSION = "1.0.0"
+local VERSION = "1.1.0"
 local DEFAULT_BASE_URL = "https://api.rovision.gg"
 local SECRET_NAME = "rovision"
 local DEFAULT_RECHECK_INTERVAL = 300
@@ -66,6 +68,12 @@ RoVision.RoleChanged = Team.RoleChanged
 -- Fires with (player, lists) when a re-check or a live update shows that the whitelists a player in this
 -- server is on changed. `lists` holds all their keys.
 RoVision.ListsChanged = Allowlists.ListsChanged
+
+-- Fires with (player, gamePassIds) when a re-check or a live update shows that game pass transfers made on
+-- the site changed for a player in this server: a pass was moved to or away from them, or a transfer was
+-- cancelled. `gamePassIds` holds the passes whose answer may have changed; check them again with
+-- UserOwnsGamePassAsync and give or take the perks.
+RoVision.GamePassesChanged = GamePasses.GamePassesChanged
 
 local initialized = false
 
@@ -207,6 +215,7 @@ function RoVision:Init(options: InitOptions?)
 	Bans.Start({ Enforce = enforce, KickMessage = kickMessage })
 	Team.Start()
 	Allowlists.Start()
+	GamePasses.Start()
 	Lookups.Start(recheckInterval)
 	-- Without a key nothing can be re-checked, so there is no point in listening.
 	if live and authorization ~= nil then
@@ -214,12 +223,14 @@ function RoVision:Init(options: InitOptions?)
 			bans_changed = Bans.Changed,
 			team_changed = Team.Changed,
 			allowlists_changed = Allowlists.Changed,
+			game_passes_changed = GamePasses.Changed,
 		})
 	end
 	if studioRecheck then
 		Log.Warn(
 			"Live updates don't work in Studio: Roblox delivers Open Cloud messages only to live servers, "
-				.. "so bans, roles and whitelist changes made on the site reach this test only on re-checks "
+				.. "so changes to bans, roles, whitelists and game pass transfers made on the site reach this test "
+				.. "only on re-checks "
 				.. `(every {STUDIO_RECHECK_INTERVAL} s in Studio). To test instant kicks, publish the place and join a live server `
 				.. "(its BaseUrl must be reachable from Roblox, not localhost)."
 		)
@@ -514,6 +525,39 @@ function RoVision:RequireAllowed(key: string, options: RequireAllowedOptions?)
 
 	Allowlists.Require(list :: string, kickMessage, allowTeam)
 	Log.Debug(`RequireAllowed: players need "{list}"{if allowTeam then " (the team passes)" else ""}.`)
+end
+
+---------------------------------------------------------------------------
+-- Game passes
+
+--[[
+	Drop-in for MarketplaceService:UserOwnsGamePassAsync(userId, gamePassId) that knows about game pass
+	transfers made on the site: a pass moved to the player counts as owned, a pass moved away from them
+	doesn't. Without a transfer it's Roblox's answer. Yields (transfers are prefetched on join; cached for
+	5 minutes or until a change arrives). Errors like MarketplaceService when Roblox fails and no transfer
+	decides. If the RoVision API can't be reached, or Init wasn't called, it's Roblox's answer.
+]]
+function RoVision:UserOwnsGamePassAsync(target: Player | number, gamePassId: number): boolean
+	local userId = Util.UserIdOf(target)
+	if not userId then
+		error(`[RoVision] UserOwnsGamePassAsync: expected a Player or a UserId, got {typeof(target)}.`, 0)
+	end
+	local passId = GamePasses.NormalizeId(gamePassId)
+	if not passId then
+		error(
+			`[RoVision] UserOwnsGamePassAsync: gamePassId must be a positive whole number, got {tostring(gamePassId)}.`,
+			0
+		)
+	end
+	if not initialized then
+		Log.WarnOnce(
+			"passes-init",
+			"UserOwnsGamePassAsync: call RoVision:Init first. Until then it gives Roblox's answer "
+				.. "without RoVision transfers."
+		)
+		return MarketplaceService:UserOwnsGamePassAsync(userId, passId)
+	end
+	return GamePasses.UserOwnsGamePassAsync(userId, passId)
 end
 
 return RoVision

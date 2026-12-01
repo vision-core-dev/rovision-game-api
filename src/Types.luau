@@ -26,7 +26,7 @@ export type BansOptions = {
 	Enforce: boolean?,
 	KickMessage: KickMessage?,
 	RecheckInterval: number?,
-	Live: boolean?, -- ban, team and whitelist changes reach every server through MessagingService (default true)
+	Live: boolean?, -- ban, team, whitelist and game pass transfer changes reach every server through MessagingService (default true)
 }
 
 export type InitOptions = {

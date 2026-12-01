@@ -1,10 +1,10 @@
 --!strict
--- Live updates on every server: ban, team and whitelist changes arrive through MessagingService
--- (topic "RoVision"). RoVision (through Open Cloud, once the game owner has saved a key) and the game's
--- other servers (after RoVision:Ban/Unban/Allow/Disallow) publish {"v":1,"type":"bans_changed",
--- "robloxUserIds":["…"]} (or "team_changed", "allowlists_changed"), and the handler for that type
--- re-checks those users right away instead of at the next periodic re-check. A message carries no
--- data about the change: the answer always comes from the API.
+-- Live updates on every server: ban, team, whitelist and game pass transfer changes arrive through
+-- MessagingService (topic "RoVision"). RoVision (through Open Cloud, once the game owner has saved a key) and
+-- the game's other servers (after RoVision:Ban/Unban/Allow/Disallow) publish {"v":1,"type":"bans_changed",
+-- "robloxUserIds":["…"]} (or "team_changed", "allowlists_changed"; "game_passes_changed" comes only from
+-- RoVision), and the handler for that type re-checks those users right away instead of at the next periodic
+-- re-check. A message carries no data about the change: the answer always comes from the API.
 -- Fails open: without a subscription the periodic re-check still catches every change.
 
 local HttpService = game:GetService("HttpService")
@@ -141,7 +141,7 @@ local function subscribe()
 		Log.WarnOnce(
 			"live-subscribe",
 			`Live updates: can't subscribe to MessagingService ({tostring(result)}); retrying in the background. `
-				.. "Until then changes to bans, the team and whitelists made on the site or in other servers "
+				.. "Until then changes to bans, the team, whitelists and game pass transfers made on the site or in other servers "
 				.. "reach this server at the periodic re-check."
 				.. studioHint()
 		)

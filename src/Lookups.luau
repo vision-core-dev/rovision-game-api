@@ -1,5 +1,5 @@
 --!strict
--- Batched, cached per-player lookups against the Game API: bans, team roles and whitelists.
+-- Batched, cached per-player lookups against the Game API: bans, team roles, whitelists and game pass transfers.
 -- Checks asked for within BATCH_WINDOW share one request per endpoint (up to 100 users each). All lookups
 -- share the window, so a joining player costs one request per endpoint. This module also runs the
 -- per-player checks: on join, on the periodic re-check, and shortly after a change message (Live).
