@@ -43,7 +43,7 @@ export type RequireAllowedOptions = Types.RequireAllowedOptions
 export type Connection = Types.Connection
 export type Signal<T...> = Types.Signal<T...>
 
-local VERSION = "1.0.0"
+local VERSION = "1.2.0"
 local DEFAULT_BASE_URL = "https://api.rovision.gg"
 local SECRET_NAME = "rovision"
 local DEFAULT_RECHECK_INTERVAL = 300
